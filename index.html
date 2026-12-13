@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Sinuca com a galera</title>
+<title>Sinuca v1.0.0</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
@@ -85,6 +85,8 @@ kbd{font-family:'Geist Mono',monospace;font-size:11px;padding:1px 6px;border-rad
 #tvDlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));padding:20px;display:flex;flex-direction:column;gap:12px}
 #tvDlg h3{margin:0;font-size:16px}
 #tvDlg .acts{display:flex;gap:8px;justify-content:flex-end}
+#tvCtl{display:flex;gap:6px;align-items:center}
+#tvVolume{width:84px;height:36px;padding:0;border:0;background:none;accent-color:#fafafa;cursor:pointer}
 @media(max-width:900px){#top{flex-wrap:wrap}#board{position:static;transform:none;order:3;flex-basis:100%}.pc{min-width:0;flex:1}.match{width:100%}}
 @media(pointer:coarse){#stick.go{display:block}.desk,#cross{display:none!important}#bot{left:150px;align-items:flex-end}#pow{width:96px}.tools .t2{display:none}}
 </style>
@@ -108,7 +110,7 @@ kbd{font-family:'Geist Mono',monospace;font-size:11px;padding:1px 6px;border-rad
   <div id="top">
     <div class="row roompill glass"><span class="lbl">Sala</span><b id="roomCode" class="mono"></b><button id="share">Copiar convite</button></div>
     <div id="board"></div>
-    <div class="row tools glass"><button id="tvb">Colocar na TV</button><button id="touchTv" class="t2">Mexer na TV</button></div>
+    <div class="row tools glass"><button id="tvb">Colocar na TV</button><span id="tvCtl" hidden><button id="tvPlay">Pausar</button><button id="tvBack" class="t2">−10s</button><button id="tvFwd" class="t2">+10s</button><input id="tvVolume" type="range" min="0" max="1" step="0.05" aria-label="Volume da TV"><button id="tvOff">Desligar</button></span><button id="touchTv" class="t2">Mexer na TV</button></div>
   </div>
   <div id="toast" class="glass"></div>
   <div id="wait" class="glass" hidden>
@@ -184,7 +186,7 @@ const floorTex=canvasTex(1024,1024,(g,w,h)=>{
   for(let r=0;r<rows;r++){
     let x=-((r*173)%300);
     while(x<w){
-      const len=rnd(300,560);g.fillStyle=`hsl(${rnd(26,32)} ${rnd(30,38)}% ${rnd(52,60)}%)`;g.fillRect(x,r*ph,len,ph);
+      const len=rnd(520,900);g.fillStyle=`hsl(${rnd(26,32)} ${rnd(30,38)}% ${rnd(52,60)}%)`;g.fillRect(x,r*ph,len,ph);
       for(let i=0;i<18;i++){g.strokeStyle=`rgba(70,40,20,${Math.random()*.09})`;g.lineWidth=rnd(.5,2);g.beginPath();const y=r*ph+Math.random()*ph;g.moveTo(x,y);g.bezierCurveTo(x+len*.3,y+rnd(-4,4),x+len*.6,y+rnd(-4,4),x+len,y);g.stroke()}
       g.fillStyle='rgba(40,24,12,.45)';g.fillRect(x,r*ph,2,ph);x+=len;
     }
@@ -199,8 +201,8 @@ const M={
   backWall:std(0x1b1917,{roughness:.9}),
   wood:std(0x2e2119,{roughness:.42}),
   woodLight:std(0xb48a5f,{roughness:.5}),
-  cloth:std(0x1f6a86,{roughness:1,map:feltTex}),
-  cushion:std(0x1a5d76,{roughness:1}),
+  cloth:std(0x155a72,{roughness:1,map:feltTex}),
+  cushion:std(0x124f65,{roughness:1}),
   metal:std(0xc4c8cd,{metalness:1,roughness:.3}),
   black:std(0x111114,{roughness:.5}),
   dark:std(0x222327,{roughness:.55}),
@@ -223,7 +225,7 @@ rbox(5,.014,3.5,.006,std(0x2b2d31,{roughness:1}),0,.007,0);
 /* luzes */
 scene.add(new T.HemisphereLight(0xfff6ea,0x3a3027,.55));
 for(const x of[-.62,.62]){
-  const s=new T.SpotLight(0xffecd2,16,0,.95,.55,2);s.position.set(x,2.15,0);s.target.position.set(x*.9,0,0);
+  const s=new T.SpotLight(0xffecd2,12,0,.95,.55,2);s.position.set(x,2.15,0);s.target.position.set(x*.9,0,0);
   s.castShadow=true;s.shadow.mapSize.set(1024,1024);s.shadow.bias=-.0004;s.shadow.normalBias=.01;s.shadow.camera.near=.5;s.shadow.camera.far=4;
   scene.add(s,s.target);
 }
@@ -260,7 +262,7 @@ for(const s of[-1,1]){
 for(const sx of[-1,0,1])for(const sz of[-1,1]){
   const corner=sx!==0,px=corner?sx*(X+.02):0,pz=sz*(Z+(corner?.02:.035)),r=corner?.07:.064;
   cyl(r,r,RAIL-BED+.03,M.hole,px,(RAIL+BED-.03)/2+.001,pz,scene,28).castShadow=false;
-  const ring=add(new T.TorusGeometry(r+.006,.007,10,40),M.metal,px,RAIL+.002,pz);ring.rotation.x=Math.PI/2;
+  const ring=add(new T.TorusGeometry(r+.005,.006,10,40),std(0x3a3b3f,{metalness:1,roughness:.35}),px,RAIL+.002,pz);ring.rotation.x=Math.PI/2;
 }
 
 /* TV: buraco transparente no canvas mostrando o HTML atrás */
@@ -273,22 +275,6 @@ const screen=document.createElement('div');
 screen.style.cssText=`width:640px;height:360px;background:#050505;display:grid;place-items:center;color:#52525b;font:500 18px ${FONT}`;
 screen.textContent='TV desligada';
 const tvObj=new CSS3DObject(screen);tvObj.position.set(0,TVY*200,TVZ*200);cssScene.add(tvObj);
-let tvUrl='';
-function setTv(u){
-  let url;try{url=new URL(u)}catch{return}
-  if(!/^https?:$/.test(url.protocol)||url.origin===location.origin)return;
-  tvUrl=url.href;
-  const yt=tvUrl.match(/(?:youtu\.be\/|[?&]v=|shorts\/|live\/|embed\/)([\w-]{11})/);
-  const tw=url.hostname.endsWith('twitch.tv')&&url.pathname.split('/')[1];
-  const video=/\.(mp4|webm|ogg)$/i.test(url.pathname);
-  const el=document.createElement(video?'video':'iframe');
-  if(video){el.controls=el.autoplay=el.loop=true}
-  else{el.allow='autoplay; fullscreen; encrypted-media';el.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation')}
-  el.src=yt&&/youtu/.test(url.hostname)?`https://www.youtube.com/embed/${yt[1]}?autoplay=1&playsinline=1`
-    :tw?`https://player.twitch.tv/?channel=${encodeURIComponent(tw)}&parent=${location.hostname}`:tvUrl;
-  el.style.cssText='width:640px;height:360px;border:0;background:#000';
-  screen.replaceChildren(el);
-}
 
 /* taco */
 function makeCue(){
@@ -380,7 +366,7 @@ const balls=[...Array(16)].map((_,n)=>{
 });
 
 /* ---------- regras (o dono da sala decide tudo) ---------- */
-let S={phase:'wait',match:[],turn:0,groups:[null,null],moving:false,msg:'',msgId:0,players:[],queue:[],king:null,streak:0,brk:true};
+let S={phase:'wait',match:[],turn:0,groups:[null,null],moving:false,msg:'',msgId:0,players:[],queue:[],king:null,streak:0,brk:true,tv:null};
 let pocketed=[],hadLeft=0,firstHit=null;
 const P=id=>S.players.find(p=>p.id===id);
 const nm=id=>P(id)?.name||'?';
@@ -473,22 +459,184 @@ function endShot(){
 }
 rack();
 
+/* ---------- TV sincronizada + som 3D ---------- */
+const TVPOS=new T.Vector3(0,TVY,TVZ);
+let media=null,tvLoaded='',tvTok=0,suppress=0,clockOff=0,clockOk=false,lastVol=-1,lastVolT=0,failPlays=0,needUnmute=false,actx=null;
+let tvVol=.8;try{const v=parseFloat(localStorage.getItem('sinucaTvVol'));if(v>=0&&v<=1)tvVol=v}catch{}
+const hostNow=()=>Date.now()+clockOff;
+const expected=()=>{const tv=S.tv;if(!tv)return 0;return tv.playing?tv.t+(hostNow()-tv.at)/1000:tv.t};
+const nowMs=()=>performance.now();
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+let ytApi=null,twApi=null;
+const ytReady=()=>ytApi||(ytApi=new Promise(ok=>{if(window.YT?.Player)return ok();const prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{prev?.();ok()};loadScript('https://www.youtube.com/iframe_api')}));
+const twReady=()=>twApi||(twApi=loadScript('https://player.twitch.tv/js/embed/v1.js'));
+function parseTv(u){
+  let url;try{url=new URL(u)}catch{return null}
+  if(!/^https?:$/.test(url.protocol)||url.origin===location.origin)return null;
+  if(/(^|\.)youtube\.com$|(^|\.)youtu\.be$/.test(url.hostname)){
+    const yt=url.href.match(/(?:youtu\.be\/|[?&]v=|shorts\/|live\/|embed\/)([\w-]{11})/);
+    if(yt)return{kind:'yt',id:yt[1],url:url.href,start:parseInt(url.searchParams.get('t')||'0')||0};
+  }
+  if(url.hostname.endsWith('twitch.tv')){
+    const seg=url.pathname.split('/').filter(Boolean);
+    if(seg[0]==='videos'&&seg[1])return{kind:'twv',id:seg[1],url:url.href,start:0};
+    if(seg[0])return{kind:'tw',id:seg[0],url:url.href,start:0};
+  }
+  if(/\.(mp4|webm|ogg|m4v|mov)$/i.test(url.pathname))return{kind:'video',url:url.href,start:0};
+  return{kind:'site',url:url.href,start:0};
+}
+function audioCtx(){if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)()}catch{}}actx?.resume?.();return actx}
+// Primeiro toque/tecla libera o áudio (regra dos navegadores)
+const unlock=()=>{audioCtx();if(needUnmute&&media){needUnmute=false;media.unmute?.()}};
+addEventListener('pointerdown',unlock,true);addEventListener('keydown',unlock,true);
+function localCtl(playing,t){
+  if(!media||!S.tv||nowMs()<suppress||!Number.isFinite(t))return;
+  if(S.tv.playing===playing&&(media.live||Math.abs(t-expected())<1.5))return;
+  tvCtl(playing,t);
+}
+function tvCtl(playing,t){
+  if(!S.tv)return;t=Math.max(0,+t||0);
+  S.tv={...S.tv,playing,t,at:hostNow()};
+  send({type:'tvctl',playing,t:+t.toFixed(2)});
+}
+function offScreen(txt='TV desligada'){const d=document.createElement('div');d.textContent=txt;screen.replaceChildren(d)}
+function mkYT(info){
+  return ytReady().then(()=>new Promise(ok=>{
+    const div=document.createElement('div');screen.replaceChildren(div);
+    const m={kind:'yt',ready:false,live:false};
+    const p=new YT.Player(div,{width:640,height:360,videoId:info.id,
+      playerVars:{autoplay:1,playsinline:1,rel:0,start:Math.floor(info.start||0)},
+      events:{
+        onReady:()=>{m.ready=true;try{m.live=!!p.getVideoData?.().isLive}catch{}ok(m)},
+        onStateChange:e=>{if(e.data===1)localCtl(true,p.getCurrentTime());else if(e.data===2)localCtl(false,p.getCurrentTime());else if(e.data===0)localCtl(false,p.getDuration())}
+      }});
+    Object.assign(m,{
+      time:()=>p.getCurrentTime?.()||0,
+      playing:()=>{const s=p.getPlayerState?.();return s===1||s===3},
+      seek:t=>p.seekTo(t,true),play:()=>p.playVideo(),pause:()=>p.pauseVideo(),
+      vol:g=>{p.setVolume?.(Math.round(g*100))},
+      mute:()=>p.mute?.(),unmute:()=>p.unMute?.(),
+      destroy:()=>{try{p.destroy()}catch{}}
+    });
+  }));
+}
+function mkTwitch(info){
+  return twReady().then(()=>new Promise(ok=>{
+    const div=document.createElement('div');div.id='tw'+Date.now();div.style.cssText='width:640px;height:360px';screen.replaceChildren(div);
+    const o={width:640,height:360,parent:[location.hostname],autoplay:true,muted:false};
+    if(info.kind==='tw')o.channel=info.id;else o.video=info.id;
+    const p=new Twitch.Player(div.id,o);
+    const m={kind:info.kind,ready:false,live:info.kind==='tw',
+      time:()=>p.getCurrentTime?.()||0,playing:()=>!p.isPaused?.(),
+      seek:t=>p.seek(t),play:()=>p.play(),pause:()=>p.pause(),
+      vol:g=>p.setVolume?.(g),mute:()=>p.setMuted?.(true),unmute:()=>p.setMuted?.(false),
+      destroy:()=>{}};
+    p.addEventListener(Twitch.Player.READY,()=>{m.ready=true;ok(m)});
+    p.addEventListener(Twitch.Player.PLAY,()=>localCtl(true,m.time()));
+    p.addEventListener(Twitch.Player.PAUSE,()=>localCtl(false,m.time()));
+  }));
+}
+function mkVideo(info){
+  return new Promise(ok=>{
+    const v=document.createElement('video');v.playsInline=true;v.controls=true;v.preload='auto';
+    v.style.cssText='width:640px;height:360px;background:#000;display:block';
+    const m={kind:'video',ready:false,live:false,spatial:false,
+      time:()=>v.currentTime,playing:()=>!v.paused,
+      seek:t=>{v.currentTime=t},play:()=>v.play().catch(()=>{}),pause:()=>v.pause(),
+      vol:g=>{if(!m.spatial)v.volume=clamp(g,0,1)},mute:()=>{v.muted=true},unmute:()=>{v.muted=false},
+      destroy:()=>{v.pause();v.removeAttribute('src');v.load()}};
+    let retried=false;
+    v.crossOrigin='anonymous';v.src=info.url;
+    v.onerror=()=>{if(retried)return;retried=true;v.removeAttribute('crossorigin');v.src=info.url;v.load()};
+    v.onloadedmetadata=()=>{
+      // Com CORS liberado o áudio passa pelo Web Audio com posição 3D de verdade; sem CORS cai para volume por distância
+      if(!m.spatial&&v.crossOrigin==='anonymous'){
+        const ac=audioCtx();
+        if(ac?.createPanner){try{
+          const src=ac.createMediaElementSource(v),pan=ac.createPanner(),gain=ac.createGain();
+          Object.assign(pan,{panningModel:'HRTF',distanceModel:'inverse',refDistance:1.4,rolloffFactor:1.1,maxDistance:30});
+          if(pan.positionX){pan.positionX.value=TVPOS.x;pan.positionY.value=TVPOS.y;pan.positionZ.value=TVPOS.z}else pan.setPosition(TVPOS.x,TVPOS.y,TVPOS.z);
+          src.connect(pan).connect(gain).connect(ac.destination);v.volume=1;m.spatial=true;m.gain=gain;
+        }catch{}}
+      }
+      if(!m.ready){m.ready=true;ok(m)}
+    };
+    v.onplay=()=>localCtl(true,v.currentTime);v.onpause=()=>{if(!v.ended)localCtl(false,v.currentTime)};
+    v.onseeked=()=>localCtl(!v.paused,v.currentTime);v.onended=()=>localCtl(false,v.duration);
+    screen.replaceChildren(v);
+  });
+}
+function mkSite(info){
+  const f=document.createElement('iframe');f.src=info.url;f.style.cssText='width:640px;height:360px;border:0;background:#fff';
+  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');f.allow='autoplay; fullscreen';
+  screen.replaceChildren(f);
+  return Promise.resolve({kind:'site',ready:false,live:true,destroy:()=>{}});
+}
+async function tvSync(){
+  const tv=S.tv,want=tv?tv.url:'';
+  if(want!==tvLoaded){
+    tvLoaded=want;media?.destroy?.();media=null;failPlays=0;needUnmute=false;lastVol=-1;const tok=++tvTok;
+    if(!tv){offScreen();return}
+    offScreen('Carregando…');
+    let m;try{m=await(tv.kind==='yt'?mkYT(tv):tv.kind==='video'?mkVideo(tv):tv.kind==='tw'||tv.kind==='twv'?mkTwitch(tv):mkSite(tv))}catch{offScreen('Não deu para carregar esse link');return}
+    if(tok!==tvTok){m.destroy?.();return}
+    media=m;suppress=nowMs()+1200;
+  }
+  if(!media?.ready||!tv)return;
+  // No modo "Mexer na TV" quem manda é o que você faz no player
+  if($('touchTv').classList.contains('on')&&nowMs()>suppress){
+    const lp=media.playing(),lt=media.time();
+    if(lp!==tv.playing||(!media.live&&Math.abs(lt-expected())>2))tvCtl(lp,lt);
+    return;
+  }
+  const exp=expected();
+  if(!media.live&&Math.abs(media.time()-exp)>(tv.playing?.9:.4)){suppress=nowMs()+1200;media.seek(exp)}
+  if(tv.playing!==media.playing()){
+    suppress=nowMs()+1200;
+    if(tv.playing){
+      if(++failPlays>3&&!needUnmute){media.mute?.();needUnmute=true;toast('Clique na tela para ligar o som da TV')}
+      media.play();
+    }else media.pause();
+  }else failPlays=0;
+}
+const fwd3=new T.Vector3(),up3=new T.Vector3();
+function tvAudio(){
+  if(!media?.ready)return;
+  if(media.spatial&&actx){
+    const L=actx.listener,p=cam.position;
+    fwd3.set(0,0,-1).applyQuaternion(cam.quaternion);up3.set(0,1,0).applyQuaternion(cam.quaternion);
+    if(L.positionX){const t=actx.currentTime;L.positionX.setTargetAtTime(p.x,t,.03);L.positionY.setTargetAtTime(p.y,t,.03);L.positionZ.setTargetAtTime(p.z,t,.03);
+      L.forwardX.setTargetAtTime(fwd3.x,t,.03);L.forwardY.setTargetAtTime(fwd3.y,t,.03);L.forwardZ.setTargetAtTime(fwd3.z,t,.03);
+      L.upX.setTargetAtTime(up3.x,t,.03);L.upY.setTargetAtTime(up3.y,t,.03);L.upZ.setTargetAtTime(up3.z,t,.03)}
+    else{L.setPosition(p.x,p.y,p.z);L.setOrientation(fwd3.x,fwd3.y,fwd3.z,up3.x,up3.y,up3.z)}
+    media.gain.gain.value=tvVol;
+    return;
+  }
+  // Players externos (YouTube/Twitch): volume cai com a distância e com estar de costas
+  const d=cam.position.distanceTo(TVPOS);
+  fwd3.set(0,0,-1).applyQuaternion(cam.quaternion);up3.copy(TVPOS).sub(cam.position).normalize();
+  const facing=.75+.25*Math.max(0,fwd3.dot(up3));
+  const g=tvVol*facing*1.4/(1.4+1.1*Math.max(0,d-1.4));
+  if(Math.abs(g-lastVol)>.02&&nowMs()-lastVolT>150){lastVol=g;lastVolT=nowMs();media.vol?.(g)}
+}
+
 /* ---------- rede P2P ---------- */
 let peer,host=null,conns=[],me=null,code=room,started=false;
-const snap=()=>({type:'s',S,tv:tvUrl,b:balls.map(b=>[+b.x.toFixed(4),+b.z.toFixed(4),b.out])});
+const snap=()=>({type:'s',S,now:Date.now(),b:balls.map(b=>[+b.x.toFixed(4),+b.z.toFixed(4),b.out])});
 const broadcast=()=>{if(!conns.length)return;const m=snap();conns.forEach(c=>c.open&&c.send(m))};
 const send=m=>host?host.open&&host.send(m):handle(m,me);
 function handle(m,id){
   const p=P(id);if(!p||!m)return;
   if(m.type==='shot')shoot(id,+m.a,+m.p);
   if(m.type==='pos'&&[m.x,m.z,m.yaw,m.ang,m.pow].every(Number.isFinite))Object.assign(p,{x:m.x,z:m.z,yaw:m.yaw,aim:!!m.aim,ang:m.ang,pow:m.pow});
-  if(m.type==='tv'){setTv(String(m.url));broadcast()}
+  if(m.type==='tv'){const u=String(m.url||'').trim();if(!u)S.tv=null;else{const i=parseTv(u);if(i)S.tv={...i,playing:true,t:i.start||0,at:Date.now()}}broadcast()}
+  if(m.type==='tvctl'&&S.tv&&Number.isFinite(+m.t)){S.tv={...S.tv,playing:!!m.playing,t:Math.max(0,+m.t),at:Date.now()};broadcast()}
 }
 function apply(m){
   if(m.type==='full'){$('err').textContent='A sala está cheia (8 pessoas).';return}
   if(m.type!=='s')return;
   S=m.S;m.b.forEach(([x,z,out],i)=>Object.assign(balls[i],{x,z,out}));
-  if(m.tv&&m.tv!==tvUrl)setTv(m.tv);
+  if(Number.isFinite(m.now)){const o=m.now-Date.now();clockOff=clockOk?clockOff*.9+o*.1:o;clockOk=true}
 }
 const inviteUrl=()=>location.href.split(/[?#]/)[0]+'?sala='+code;
 $('go').onclick=()=>{
@@ -531,16 +679,19 @@ const keys={},touches=new Map();
 const myTurn=()=>S.phase==='play'&&!S.moving&&S.match[S.turn]===me;
 function setAim(v){
   v=!!v&&myTurn();
-  if(v&&!aim){const c=balls[0];angle=Math.atan2(c.z-pos.z,c.x-pos.x)}
+  if(v&&!aim)angle=Math.atan2(-Math.cos(yaw),-Math.sin(yaw)); // começa mirando para onde você está olhando
+  if(!v&&aim)syncLook();
   aim=v;ch=null;power=0;
 }
 const toggleAim=()=>setAim(!aim);
 const charge=()=>{if(aim&&ch===null)ch=0};
 function release(){
   if(ch===null)return;
-  if(aim&&myTurn()){const p=Math.max(.05,power);send({type:'shot',a:angle,p});strike=.12;strikeP=p;aim=false}
+  if(aim&&myTurn()){const p=Math.max(.05,power);send({type:'shot',a:angle,p});strike=.12;strikeP=p;syncLook();aim=false}
   ch=null;power=0;
 }
+// ao sair da mira, a câmera continua olhando na direção da tacada
+function syncLook(){yaw=Math.atan2(-Math.cos(angle),-Math.sin(angle));pitch=-.45}
 function look(dx,dy,k=1){
   if(aim){angle+=dx*.0022*k;aimH=clamp(aimH+dy*.002*k,.18,1.1)}
   else{yaw-=dx*.0022*k;pitch=clamp(pitch-dy*.0022*k,-1.3,1.1)}
@@ -603,6 +754,11 @@ $('tvb').onclick=()=>{document.exitPointerLock();$('tvDlg').hidden=false;$('tvUr
 $('tvCancel').onclick=()=>$('tvDlg').hidden=true;
 $('tvOk').onclick=()=>{const u=$('tvUrl').value.trim();$('tvDlg').hidden=true;if(u)send({type:'tv',url:u})};
 $('tvUrl').onkeydown=e=>{if(e.key==='Enter')$('tvOk').click();if(e.key==='Escape')$('tvCancel').click()};
+$('tvVolume').value=tvVol;$('tvVolume').oninput=e=>{tvVol=+e.target.value;lastVol=-1;try{localStorage.setItem('sinucaTvVol',tvVol)}catch{}};
+$('tvPlay').onclick=()=>{if(S.tv)tvCtl(!S.tv.playing,media?.ready&&!media.live?media.time():expected())};
+$('tvBack').onclick=()=>{if(S.tv)tvCtl(S.tv.playing,expected()-10)};
+$('tvFwd').onclick=()=>{if(S.tv)tvCtl(S.tv.playing,expected()+10)};
+$('tvOff').onclick=()=>send({type:'tv',url:''});
 $('touchTv').onclick=()=>{const on=$('touchTv').classList.toggle('on');cv.style.pointerEvents=on?'none':'auto';$('touchTv').textContent=on?'Voltar ao jogo':'Mexer na TV'};
 
 /* ---------- avatares ---------- */
@@ -687,6 +843,9 @@ function hud(dt){
   $('aimb').classList.toggle('on',aim);$('aimb').disabled=!my;$('shoot').disabled=!aim;
   $('cross').hidden=!started||aim||coarse;
   $('pow').firstChild.style.width=(power*100).toFixed(1)+'%';
+  const tv=S.tv;$('tvCtl').hidden=!tv;
+  if(tv){const pl=tv.playing?'Pausar':'Play';if($('tvPlay').textContent!==pl)$('tvPlay').textContent=pl;const lv=tv.kind==='tw'||tv.kind==='site'||!!media?.live;$('tvBack').hidden=$('tvFwd').hidden=lv;$('tvPlay').hidden=tv.kind==='site'}
+  const tb=tv?'Trocar':'Colocar na TV';if($('tvb').textContent!==tb)$('tvb').textContent=tb;
   let t='';
   if(S.msgId!==lastMsg){if(lastMsg>=0||S.msg)t=S.msg;lastMsg=S.msgId}
   if(my&&!wasMyTurn&&started)t=t?`${t}. Sua vez!`:'Sua vez!';
@@ -696,7 +855,7 @@ function hud(dt){
 }
 
 /* ---------- laço ---------- */
-const qLook=new T.Quaternion(),eul=new T.Euler(0,0,0,'YXZ'),aimCam=new T.Object3D(),aimPos=new T.Vector3(),axis=new T.Vector3();
+const qLook=new T.Quaternion(),eul=new T.Euler(0,0,0,'YXZ'),aimCam=new T.PerspectiveCamera(),aimPos=new T.Vector3(),axis=new T.Vector3();
 let orbitT=0;
 function frame(dt){
   if(!started){
@@ -720,9 +879,9 @@ function frame(dt){
       if(hx-Math.abs(pos.x)<hz-Math.abs(pos.z)){pos.x=Math.sign(pos.x||1)*hx;vel.x=0}else{pos.z=Math.sign(pos.z||1)*hz;vel.y=0}
     }
     eul.set(pitch,yaw,0);qLook.setFromEuler(eul);
-    mix+=((aim||strike>0?1:0)-mix)*(1-Math.exp(-8*dt));
+    mix+=((aim||strike>0?1:0)-mix)*(1-Math.exp(-14*dt));
     if(mix>.001){
-      const c=balls[0].m.position,ux=Math.cos(angle),uz=Math.sin(angle),back=.5+aimH*.7;
+      const c=balls[0].m.position,ux=Math.cos(angle),uz=Math.sin(angle),back=.38+aimH*.6;
       aimPos.set(c.x-ux*back,H+aimH,c.z-uz*back);aimCam.position.copy(aimPos);aimCam.lookAt(c.x+ux*.35,H,c.z+uz*.35);
       cam.position.lerpVectors(pos,aimPos,mix);cam.quaternion.slerpQuaternions(qLook,aimCam.quaternion,mix);
     }else{cam.position.copy(pos);cam.quaternion.copy(qLook)}
@@ -733,7 +892,7 @@ function frame(dt){
     if(d>.0005&&d<.3)b.m.rotateOnWorldAxis(axis.set(dz/d,0,-dx/d),d/R);
     const k=Math.abs(dx)+Math.abs(dz)>.3?1:1-Math.exp(-30*dt);b.m.position.set(b.m.position.x+dx*k,H,b.m.position.z+dz*k);
   }
-  if(!myTurn()&&strike<=0){aim=false;ch=null}
+  if(!myTurn()&&strike<=0&&aim){syncLook();aim=false;ch=null}
   if(ch!==null){ch+=dt;power=1-Math.abs(1-(ch*.9)%2)}
   if(strike>0)strike-=dt;
   cue.visible=aim||strike>0;
@@ -755,6 +914,7 @@ function frame(dt){
   syncAvatars(dt);
   cssCam.position.copy(cam.position).multiplyScalar(200);cssCam.quaternion.copy(cam.quaternion);
   cssCam.aspect=cam.aspect;cssCam.fov=cam.fov;cssCam.updateProjectionMatrix();
+  tvAudio();
   gl.render(scene,cam);css.render(cssScene,cssCam);
   if(started)hud(dt);
 }
@@ -769,6 +929,7 @@ function start(){
   started=true;$('lobby').hidden=true;$('hud').hidden=false;$('stick').className='glass go';
   $('roomCode').textContent=code;
   if(isHost)setInterval(()=>{tick();broadcast()},50);
+  setInterval(tvSync,300);
   setInterval(()=>send({type:'pos',x:+pos.x.toFixed(3),z:+pos.z.toFixed(3),yaw:+yaw.toFixed(3),aim,ang:+angle.toFixed(4),pow:+power.toFixed(3)}),70);
 }
 let prev=performance.now();
