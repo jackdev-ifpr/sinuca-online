@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Sinuca v1.0.1</title>
+<title>Sinuca v1.0.3</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
@@ -93,7 +93,14 @@ kbd{font-family:'Geist Mono',monospace;font-size:11px;padding:1px 6px;border-rad
 #hurt{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 38%,rgba(190,20,20,.6));transition:opacity .7s}
 #hurt.on{opacity:1;transition:none}
 #hint kbd{white-space:nowrap}
-@media(pointer:coarse){#stick.go{display:block}.desk,#cross{display:none!important}#bot{left:150px;align-items:flex-end}#pow{width:96px}.tools .t2{display:none}.tch:not([hidden]){display:flex!important}}
+#rotate{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:#0a0a0b;text-align:center;padding:24px}
+#rotate>div{display:flex;flex-direction:column;align-items:center;gap:10px}
+#rotate b{font-size:20px;letter-spacing:-.02em}#rotate span{color:var(--muted)}
+#rotate i{width:46px;height:78px;border:3px solid #fafafa;border-radius:9px;margin-bottom:14px;animation:rot 1.8s ease-in-out infinite}
+@keyframes rot{0%,20%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+@media(pointer:coarse) and (orientation:portrait){body.playing #rotate{display:grid}}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:500px){#top{top:calc(6px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right))}#board{position:absolute;left:50%;transform:translateX(-50%) scale(.8);transform-origin:top center;flex-basis:auto}.pc{min-width:120px;padding:6px 9px}#bot{bottom:calc(8px + env(safe-area-inset-bottom));right:calc(8px + env(safe-area-inset-right))}#hint{font-size:11.5px}#stick{left:calc(16px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom))}button{height:32px}}
+@media(pointer:coarse){#stick.go{display:block}.desk,#cross{display:none!important}#bot{left:150px;align-items:flex-end}#pow{width:56px}.ctrl button{padding:0 11px}.tools .t2{display:none}.tch:not([hidden]){display:flex!important}.glass{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(14,15,18,.86)}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -142,6 +149,7 @@ kbd{font-family:'Geist Mono',monospace;font-size:11px;padding:1px 6px;border-rad
 <div id="stick" class="glass"><i></i></div>
 <div id="cross" hidden></div>
 <div id="hurt"></div>
+<div id="rotate"><div><i></i><b>Gire o celular</b><span>A sinuca é jogada com o celular deitado</span></div></div>
 
 <script type="module">
 import * as T from 'three';
@@ -156,6 +164,7 @@ const R=.033,X=1.27,Z=.635,H=.83,BED=H-R,RAIL=BED+.045;
 const room=new URLSearchParams(location.search).get('sala');
 const isHost=!room;
 if(room)$('go').textContent='Entrar na sala';
+if(matchMedia('(pointer:coarse)').matches)$('shoot').textContent='Tacar';
 const coarse=matchMedia('(pointer:coarse)').matches;
 const FONT="'Geist',system-ui,sans-serif";
 try{await Promise.race([Promise.all([document.fonts.load(`700 40px ${FONT}`),document.fonts.load(`600 40px ${FONT}`)]),new Promise(r=>setTimeout(r,2500))])}catch{}
@@ -163,9 +172,9 @@ try{await Promise.race([Promise.all([document.fonts.load(`700 40px ${FONT}`),doc
 /* ---------- renderização ---------- */
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(68,1,.05,60);
 const gl=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
-gl.setPixelRatio(Math.min(devicePixelRatio,2));
+gl.setPixelRatio(Math.min(devicePixelRatio,coarse?1.5:2));
 gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=1.05;
-gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;
+gl.shadowMap.enabled=true;gl.shadowMap.type=coarse?T.PCFShadowMap:T.PCFSoftShadowMap;
 document.body.appendChild(gl.domElement);
 const pmrem=new T.PMREMGenerator(gl);
 scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.32;
@@ -269,7 +278,7 @@ add(new T.PlaneGeometry(2*W,2*D),std(0x6f6c67,{roughness:1}),0,CH,0,scene,false)
 scene.add(new T.HemisphereLight(0xfff3e0,0x4a2a20,.6));
 for(const x of[-.62,.62]){
   const s=new T.SpotLight(0xffecd2,12,0,.95,.55,2);s.position.set(x,2.15,0);s.target.position.set(x*.9,0,0);
-  s.castShadow=true;s.shadow.mapSize.set(1024,1024);s.shadow.bias=-.0004;s.shadow.normalBias=.01;s.shadow.camera.near=.5;s.shadow.camera.far=4;
+  s.castShadow=true;s.shadow.mapSize.set(coarse?512:1024,coarse?512:1024);s.shadow.bias=-.0004;s.shadow.normalBias=.01;s.shadow.camera.near=.5;s.shadow.camera.far=4;
   scene.add(s,s.target);
 }
 { // lâmpadas fluorescentes de garagem
@@ -758,7 +767,11 @@ function apply(m){
   if(Number.isFinite(m.now)){const o=m.now-Date.now();clockOff=clockOk?clockOff*.9+o*.1:o;clockOk=true}
 }
 const inviteUrl=()=>location.href.split(/[?#]/)[0]+'?sala='+code;
+// no celular: tela cheia + trava deitado (Android); no iPhone fica o aviso pra girar
+function goLandscape(){if(!coarse)return;const el=document.documentElement,lock=()=>screen.orientation?.lock?.('landscape').catch(()=>{});try{if(!document.fullscreenElement&&el.requestFullscreen)el.requestFullscreen({navigationUI:'hide'}).then(lock,()=>{});else lock()}catch{}}
+$('rotate').onclick=goLandscape;
 $('go').onclick=()=>{
+  goLandscape();
   const name=$('nick').value.trim()||'Jogador';$('go').disabled=true;
   $('err').textContent='Conectando…';
   if(!code)code=Math.random().toString(36).slice(2,8);
@@ -1152,7 +1165,7 @@ function updFx(dt){
   for(let i=puddles.length-1;i>=0;i--){const p=puddles[i];p.t+=dt;if(p.t<.4)p.m.scale.multiplyScalar(1+dt*1.2);p.m.material.opacity=.5*clamp(1-(p.t-20)/10,0,1);if(p.t>30){scene.remove(p.m);puddles.splice(i,1)}}
 }
 function beerFrame(dt){
-  syncBeers();updateLook();updFlying(dt);updFx(dt);
+  syncBeers();if((lookT+=dt)>(coarse?.08:0)||!started){lookT=0;updateLook()}updFlying(dt);updFx(dt);
   fan.userData.rot.rotation.y+=dt*4.5;
   if(aim||held===null)drinking=false;
   if(drinking){
@@ -1176,6 +1189,7 @@ function beerFrame(dt){
 /* ---------- HUD ---------- */
 let toastT=0,lastMsg=-1,wasMyTurn=false;
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');toastT=3.2}
+const hid=(el,v)=>{if(el.hidden!==v)el.hidden=v};
 const setH=(el,h)=>{if(el._h!==h){el._h=h;el.innerHTML=h}};
 function card(slot){
   const id=S.match[slot],p=P(id);if(!p)return'<div class="pc"></div>';
@@ -1196,7 +1210,7 @@ function hud(dt){
   if(S.queue.length)h+=`<div class="queue glass"><span>Fila</span>${S.queue.map((id,i)=>`<b${id===me?' class="me"':''}>${i+1}. ${esc(nm(id))}</b>`).join('')}</div>`;
   setH($('board'),h);
   const waiting=S.phase==='wait'&&started;
-  $('wait').hidden=!waiting;
+  hid($('wait'),!waiting);
   if(waiting){const need=Math.max(0,2-S.players.length);setH($('waitTxt'),need?`Falta ${need} jogador para começar. Quem ganhar fica na mesa e o próximo da fila entra.`:'Arrumando a mesa…')}
   const my=myTurn(),qi=S.queue.indexOf(me);
   let hint;
@@ -1220,13 +1234,13 @@ function hud(dt){
     if(bh)hint=hint?hint+'<br>'+bh:bh;
   }
   setH($('hint'),hint);
-  const bF=$('bF');bF.hidden=aim||!(canGrab||canOrder);const ft=canGrab?'Pegar cerveja':'Pedir cerveja';if(bF.textContent!==ft)bF.textContent=ft;
-  $('bDrink').hidden=aim||!(held>0);$('bThrow').hidden=$('bPlace').hidden=aim||held===null;$('bPlace').disabled=!placeAt;
-  $('beer').hidden=bF.hidden&&$('bThrow').hidden;
+  const bF=$('bF');hid(bF,aim||!(canGrab||canOrder));const ft=canGrab?'Pegar cerveja':'Pedir cerveja';if(bF.textContent!==ft)bF.textContent=ft;
+  hid($('bDrink'),aim||!(held>0));hid($('bThrow'),aim||held===null);hid($('bPlace'),aim||held===null);if($('bPlace').disabled!==!placeAt)$('bPlace').disabled=!placeAt;
+  hid($('beer'),bF.hidden&&$('bThrow').hidden);
   $('aimb').classList.toggle('on',aim);$('aimb').disabled=!my;$('shoot').disabled=!aim;
-  $('cross').hidden=!started||aim||coarse;
-  $('pow').firstChild.style.width=(Math.max(power,throwCh===null?0:Math.min(1,throwCh/.7))*100).toFixed(1)+'%';
-  const tv=S.tv;$('tvCtl').hidden=!tv;
+  hid($('cross'),!started||aim||coarse);
+  {const w=(Math.max(power,throwCh===null?0:Math.min(1,throwCh/.7))*100).toFixed(1)+'%',pw=$('pow').firstChild;if(pw.style.width!==w)pw.style.width=w}
+  const tv=S.tv;hid($('tvCtl'),!tv);
   if(tv){const pl=tv.playing?'Pausar':'Play';if($('tvPlay').textContent!==pl)$('tvPlay').textContent=pl;const lv=tv.kind==='tw'||tv.kind==='site'||!!media?.live;$('tvBack').hidden=$('tvFwd').hidden=lv;$('tvPlay').hidden=tv.kind==='site'}
   const tb=tv?'Trocar':'Colocar na TV';if($('tvb').textContent!==tb)$('tvb').textContent=tb;
   let t='';
@@ -1239,7 +1253,7 @@ function hud(dt){
 
 /* ---------- laço ---------- */
 const qLook=new T.Quaternion(),eul=new T.Euler(0,0,0,'YXZ'),aimCam=new T.PerspectiveCamera(),aimPos=new T.Vector3(),axis=new T.Vector3();
-let orbitT=0;
+let orbitT=0,cssOn=true,lookT=0;
 function frame(dt){
   if(!started){
     orbitT+=dt*.07;cam.position.set(Math.cos(orbitT)*3.3,1.85,Math.sin(orbitT)*2.6);cam.lookAt(0,.7,0);
@@ -1253,8 +1267,8 @@ function frame(dt){
     let f=0,r=0;
     if(!aim){f=(keys.KeyW?1:0)-(keys.KeyS?1:0)-joy[1]-py;r=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy[0]+px}
     const l=Math.hypot(f,r);if(l>1){f/=l;r/=l}
-    const sp=keys.ShiftLeft||keys.ShiftRight?3.4:2.1,sy=Math.sin(yaw),cy=Math.cos(yaw);
-    const tx=(-sy*f+cy*r)*sp,tz=(-cy*f-sy*r)*sp,ka=1-Math.exp(-(l>0?12:16)*dt);
+    const sp=keys.ShiftLeft||keys.ShiftRight||Math.hypot(joy[0],joy[1])>.92?3.4:2.1,sy=Math.sin(yaw),cy=Math.cos(yaw);
+    const tx=(-sy*f+cy*r)*sp,tz=(-cy*f-sy*r)*sp,ka=1-Math.exp(-(l>0?(coarse?22:12):(coarse?28:16))*dt);
     vel.x+=(tx-vel.x)*ka;vel.y+=(tz-vel.y)*ka;
     pos.x=clamp(pos.x+vel.x*dt,-3.6,3.65);pos.z=clamp(pos.z+vel.y*dt,-3.4,3.6);
     const hx=1.75,hz=1.12;
@@ -1264,7 +1278,7 @@ function frame(dt){
     for(const c of colliders){const dx=pos.x-c.x,dz=pos.z-c.z,d=Math.hypot(dx,dz),r=c.r+.22;if(d<r&&d>1e-6){pos.x=c.x+dx/d*r;pos.z=c.z+dz/d*r}}
     // balanço da cabeça sincronizado com os passos
     const spd=Math.hypot(vel.x,vel.y);
-    bobAmp+=(Math.min(1.25,spd/2.1)-bobAmp)*(1-Math.exp(-8*dt));
+    bobAmp+=(Math.min(1.25,spd/2.1)*(coarse?.5:1)-bobAmp)*(1-Math.exp(-8*dt));
     bobT+=spd*dt*3.7;
     const sn=Math.floor((bobT-Math.PI/2)/Math.PI);if(sn!==stepN){stepN=sn;if(spd>.6)sfx('step',null,.08+spd*.03)}
     const by=(Math.cos(2*bobT)-1)*.024*bobAmp,bx=Math.sin(bobT)*.03*bobAmp,roll=Math.sin(bobT)*.012*bobAmp,nod=Math.sin(2*bobT+.6)*.008*bobAmp;
@@ -1312,7 +1326,9 @@ function frame(dt){
   cssCam.position.copy(cam.position).multiplyScalar(200);cssCam.quaternion.copy(cam.quaternion);
   cssCam.aspect=cam.aspect;cssCam.fov=cam.fov;cssCam.updateProjectionMatrix();
   tvAudio();
-  gl.render(scene,cam);css.render(cssScene,cssCam);
+  gl.render(scene,cam);
+  const tvOn=!!S.tv;if(tvOn!==cssOn){cssOn=tvOn;$('css').style.display=tvOn?'':'none'}
+  if(tvOn)css.render(cssScene,cssCam);
   if(started)hud(dt);
 }
 let last=performance.now(),acc=0;
@@ -1323,7 +1339,7 @@ function tick(){
   if(balls.every(b=>b.out||(!b.vx&&!b.vz)))endShot();
 }
 function start(){
-  started=true;$('lobby').hidden=true;$('hud').hidden=false;$('stick').className='glass go';
+  started=true;document.body.classList.add('playing');$('lobby').hidden=true;$('hud').hidden=false;$('stick').className='glass go';
   $('roomCode').textContent=code;
   if(isHost)setInterval(()=>{tick();broadcast()},50);
   setInterval(tvSync,300);
